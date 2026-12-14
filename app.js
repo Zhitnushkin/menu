@@ -34,11 +34,12 @@ const DEF = {
     'Блины со слабосоленым лососем, авокадо и сливочным сыром\nДраники со слабосоленым лососем, овощами и сметаной\nДомашние сырники из печи с ягодами и сметаной\nБлины с бананом и шоколадным соусом\nГлазунья/скрембл с моцареллой, сосисками, овощами и поджаренным тостом\nГорячий сэндвич с курицей, свежим томатом, сыром и хрустящим салатом' }
 };
 let st = load(K.state, null) || {};
-st = Object.assign({ tab: 'lunch', kind: 'lunch', date: today(), align: 'left', logoPos: 'right', scale: 1, theme: 'classic', style: 'classic', punct: true, logos: [], logoScale: {} }, st);
+st = Object.assign({ tab: 'lunch', kind: 'lunch', date: today(), align: 'left', logoPos: 'right', scale: 1, theme: 'classic', style: 'classic', copies: '1', slots: ['lunch', 'vip', 'lunch', 'vip'], punct: true, logos: [], logoScale: {} }, st);
 st.m = st.m || {};
 for (const k of ['lunch', 'vip', 'breakfast']) st.m[k] = Object.assign(JSON.parse(JSON.stringify(DEF[k])), st.m[k] || {});
 if (!Array.isArray(st.logos)) st.logos = [];
 if (!MN.LAYOUTS[st.style]) st.style = 'classic';
+if (!Array.isArray(st.slots) || st.slots.length !== 4) st.slots = ['lunch', 'vip', 'lunch', 'vip'];
 if (!st.logoScale || typeof st.logoScale !== 'object') st.logoScale = {};
 const MAXL = 3;
 let hidden = load(K.hidden, []);
@@ -359,7 +360,7 @@ function seg(id, key, after) {
   show();
 }
 function alignState() { const el = st.style === 'elegant'; $('#align').style.opacity = el ? .4 : 1; $('#align').style.pointerEvents = el ? 'none' : ''; $('#alignNote').hidden = !el; }
-seg('style', 'style', alignState); seg('theme', 'theme'); seg('align', 'align'); seg('logoPos', 'logoPos'); alignState();
+seg('style', 'style', alignState); seg('copies', 'copies'); seg('theme', 'theme'); seg('align', 'align'); seg('logoPos', 'logoPos'); alignState();
 $('#punct').checked = !!st.punct;
 $('#punct').onchange = e => { st.punct = e.target.checked; persist(); refresh(); };
 function renderScale(m) {
@@ -401,15 +402,27 @@ async function model(kind) {
 }
 let rt = null;
 function refreshSoon() { clearTimeout(rt); rt = setTimeout(refresh, 150); }
-async function refresh() {
-  const { m, img } = await model();
-  const c = $('#thumb'); const w = c.clientWidth || 340;
-  MN.drawCanvas(c, m, img, Math.min(6, w * (devicePixelRatio || 2) / m.pw));
-  updateMeta(m); renderScale(m);
-  prebuildPdf();
-  if (!$('#shPrev').hidden) { drawBig(m, img); $('#prevOver').hidden = !m.overflow; prepare('pdf').catch(() => {}); prepare('docx').catch(() => {}); prepare('img').catch(() => {}); }
+// лист для печати: 1 меню или 2 × A5 / 4 × A6, где для каждого места выбрано своё меню (st.slots)
+const nCopies = () => +st.copies || 1;
+function sheetKinds(kind) { return nCopies() > 1 ? st.slots.slice(0, nCopies()) : [kind]; }
+async function sheetOf(kind, withAssets) {
+  kind = kind || st.kind;
+  const ms = await Promise.all(sheetKinds(kind).map(k => model(k)));
+  const la = withAssets ? await Promise.all(ms[0].img.map(logoAsset)) : null;
+  const sh = MN.makeSheet(nCopies(), ms.map(r => ({ m: r.m, img: r.img, logos: la })));
+  return { sh, m: ms.find(r => r.m.overflow) ? ms.find(r => r.m.overflow).m : ms[0].m, ms };
 }
-function drawBig(m, img) { MN.drawCanvas($('#bigc'), m, img, 6); }
+async function refresh() {
+  const { sh, m } = await sheetOf();
+  const c = $('#thumb'); const w = c.clientWidth || 340;
+  $('.hero').classList.toggle('L', sh.L);
+  MN.drawSheet(c, sh, Math.min(6, w * (devicePixelRatio || 2) / sh.pw));
+  updateMeta(m); renderScale(m); renderCopies();
+  prebuildPdf();
+  if (!$('#shPrev').hidden) { drawBig(sh); $('#prevOver').hidden = !m.overflow; prepareAll(); }
+}
+function prepareAll() { prepare('pdf').catch(() => {}); if (nCopies() === 1) prepare('docx').catch(() => {}); prepare('img').catch(() => {}); prepare('all').catch(() => {}); }
+function drawBig(sh) { MN.drawSheet($('#bigc'), sh, 6); }
 $('#bigc').onclick = () => $('#zw').classList.toggle('z');
 
 /* ---------- файлы ---------- */
@@ -453,23 +466,34 @@ async function busy(btn, fn) {
   try { await fn(); } catch (e) { console.error(e); toast('Не получилось: ' + (e && e.message || e)); } finally { btn.disabled = false; btn.innerHTML = t; }
 }
 function checkMenu() { if (!countOf(st.kind)) { toast('Добавьте хотя бы одно блюдо'); return false; } return true; }
-async function makePdf() { const [{ m, img }, f] = await Promise.all([model(), getFonts(), needJsPdf()]); const la = await Promise.all(img.map(logoAsset)); return MN.buildPdf(m, { regular: b64(f.regular), bold: b64(f.bold), italic: b64(f.italic) }, la, baseName()); }
+const pdfFonts = f => ({ regular: b64(f.regular), bold: b64(f.bold), italic: b64(f.italic) });
+async function makePdf() { const [{ sh }, f] = await Promise.all([sheetOf(st.kind, true), getFonts(), needJsPdf()]); return MN.buildPdfSheets([sh], pdfFonts(f), baseName()); }
+// «Скачать всё»: Обычное, VIP и Завтраки одним файлом (пустые пропускаем)
+function allKinds() { return ['lunch', 'vip', 'breakfast'].filter(k => countOf(k)); }
+async function makeAll() {
+  const [f] = await Promise.all([getFonts(), needJsPdf()]);
+  const sheets = [];
+  for (const k of allKinds()) sheets.push((await sheetOf(k, true)).sh);
+  return MN.buildPdfSheets(sheets, pdfFonts(f), allName());
+}
+function allName() { const d = fmtDate(st.date); return ('Меню' + (d ? ' ' + d : '') + ' — все').replace(/[\\/:*?"<>|]+/g, ' '); }
 async function makeDocx() { const [{ m, img }, f] = await Promise.all([model(), getFonts()]); const la = await Promise.all(img.map(logoAsset)); return MN.buildDocx(m, f, la, baseName()); }
-async function makeImg() { const { m, img } = await model(); const cv = document.createElement('canvas'); MN.drawCanvas(cv, m, img, 7); return new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); }
+async function makeImg() { const { sh } = await sheetOf(); const cv = document.createElement('canvas'); MN.drawSheet(cv, sh, 7); return new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); }
 let ready = {}, preparing = {};
-const keyOf = kind => JSON.stringify([st.kind, docOf(st.kind), st.align, st.logoPos, st.scale, st.theme, st.style, st.logos, st.logoScale, kind]);
+const keyOf = kind => JSON.stringify([kind === 'all' ? ['lunch', 'vip', 'breakfast'].map(docOf) : sheetKinds(st.kind).map(docOf), st.date, st.align, st.logoPos, st.scale, st.theme, st.style, st.copies, st.slots, st.logos, st.logoScale, kind]);
 function prepare(kind) {
   const key = keyOf(kind);
   if (ready[kind] && ready[kind].key === key) return Promise.resolve(ready[kind].blob);
   if (preparing[kind] && preparing[kind].key === key) return preparing[kind].p;
-  const p = (kind === 'pdf' ? makePdf() : kind === 'img' ? makeImg() : makeDocx()).then(blob => { if (keyOf(kind) === key) ready[kind] = { key, blob }; return blob; });
+  const p = (kind === 'pdf' ? makePdf() : kind === 'img' ? makeImg() : kind === 'all' ? makeAll() : makeDocx()).then(blob => { if (keyOf(kind) === key) ready[kind] = { key, blob }; return blob; });
   preparing[kind] = { key, p }; p.catch(() => {}).finally(() => { if (preparing[kind] && preparing[kind].p === p) preparing[kind] = null; });
   return p;
 }
 const LBL = { pdf: 'Скачать PDF', docx: 'Скачать Word' };
+const extOf = kind => kind === 'img' ? 'jpg' : kind === 'all' ? 'pdf' : kind;
 async function download(kind, btn) {
   if (!checkMenu()) return;
-  const ext = kind === 'img' ? 'jpg' : kind, name = fileName(ext), key = keyOf(kind);
+  const ext = extOf(kind), name = kind === 'all' ? allName() + '.pdf' : fileName(ext), key = keyOf(kind);
   if (ready[kind] && ready[kind].key === key) { if (LBL[kind]) btn.textContent = LBL[kind]; return deliver(ready[kind].blob, name).catch(() => toast('Файл готов — нажмите ещё раз')); }
   let blob = null;
   await busy(btn, async () => { blob = await prepare(kind); });
@@ -480,12 +504,31 @@ async function download(kind, btn) {
 $('#bPdf').onclick = function () { download('pdf', this); };
 $('#bDocx').onclick = function () { download('docx', this); };
 $('#bImg').onclick = function () { download('img', this); };
+$('#bAll').onclick = function () { if (!allKinds().length) return toast('Добавьте блюда'); download('all', this); };
+function renderCopies() {
+  const n = nCopies();
+  $('#bDocx').hidden = n !== 1; $('#docxNote').hidden = n === 1; $('#bAll').hidden = n !== 1;
+  const box = $('#slots'); box.hidden = n === 1; box.innerHTML = '';
+  const NAMES = n === 2 ? ['Слева', 'Справа'] : ['Слева сверху', 'Справа сверху', 'Слева снизу', 'Справа снизу'];
+  for (let i = 0; i < n; i++) {
+    const r = document.createElement('div'); r.className = 'slot';
+    r.innerHTML = '<div class="sh"><span></span><button class="mv" data-d="-1" aria-label="Поменять с предыдущим">↑</button><button class="mv" data-d="1" aria-label="Поменять со следующим">↓</button></div><div class="seg"></div>';
+    r.querySelector('span').textContent = (i + 1) + '. ' + NAMES[i];
+    r.querySelectorAll('.mv').forEach(b => { const j = i + +b.dataset.d; b.disabled = j < 0 || j >= n; b.onclick = () => { const t = st.slots[i]; st.slots[i] = st.slots[j]; st.slots[j] = t; persist(); refresh(); }; });
+    for (const k of ['lunch', 'vip', 'breakfast']) {
+      const b = document.createElement('button'); b.textContent = KIND_NAME[k]; b.classList.toggle('on', st.slots[i] === k);
+      b.onclick = () => { st.slots[i] = k; persist(); refresh(); }; r.querySelector('.seg').appendChild(b);
+    }
+    box.appendChild(r);
+  }
+  $('#bPdf').classList.toggle('wide', n !== 1);
+}
 async function openPreview() {
   $('#bPdf').textContent = LBL.pdf; $('#bDocx').textContent = LBL.docx;
-  $('#prevTitle').textContent = 'Просмотр · ' + KIND_NAME[st.kind];
+  $('#prevTitle').textContent = 'Просмотр · ' + (nCopies() > 1 ? (nCopies() === 2 ? '2 × A5' : '4 × A6') : KIND_NAME[st.kind]);
   $('#zw').classList.remove('z'); open('#shPrev');
-  const { m, img } = await model(); drawBig(m, img); $('#prevOver').hidden = !m.overflow;
-  if (countOf(st.kind)) { prepare('pdf').catch(() => {}); prepare('docx').catch(() => {}); prepare('img').catch(() => {}); }
+  renderCopies(); const { sh, m } = await sheetOf(); drawBig(sh); $('#prevOver').hidden = !m.overflow;
+  if (countOf(st.kind)) prepareAll();
 }
 $('#bPrevThumb').onclick = $('#bPreview').onclick = openPreview;
 
@@ -506,8 +549,10 @@ async function printSheet(btn) {
   if (IOS) { toast('В открывшемся меню выберите «Напечатать»'); return printViaShare(btn); }
   if (typeof window.print !== 'function') return toast('Печать здесь недоступна. Скачайте PDF и выберите «Напечатать»');
   await busy(btn, async () => {
-    const { m, img } = await model();
-    const cv = document.createElement('canvas'); MN.drawCanvas(cv, m, img, 10);
+    const { sh } = await sheetOf();
+    const src = document.createElement('canvas'); MN.drawSheet(src, sh, 10);
+    let cv = src;
+    if (sh.L) { cv = document.createElement('canvas'); cv.width = src.height; cv.height = src.width; const c = cv.getContext('2d'); c.translate(cv.width, 0); c.rotate(Math.PI / 2); c.drawImage(src, 0, 0); }
     const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
     const area = $('#printArea'); area.innerHTML = '';
     const im = new Image(); im.alt = '';

@@ -233,6 +233,8 @@ details.more[open] summary{border-bottom:1px solid var(--line)}
 @font-face{font-family:"MN Montserrat";font-weight:700;src:url(fonts/Montserrat-Bold.ttf) format("truetype")}
 @font-face{font-family:"MN Montserrat";font-weight:400;font-style:italic;src:url(fonts/Montserrat-Italic.ttf) format("truetype")}
 .hero .paper canvas{width:68%;margin:0 auto}
+.hero.L .paper canvas{width:100%}
+#slots{margin-top:10px;padding:4px 10px}.slot{padding:8px 0;border-bottom:1px solid var(--line)}.slot:last-child{border-bottom:0}.slot .sh{display:flex;align-items:center;gap:6px;margin:0 0 6px 4px}.slot .sh span{flex:1;font-size:13px;color:var(--mute);font-weight:600}.slot .mv{width:34px;height:30px;border-radius:10px;border:0;background:var(--field);color:var(--ink);font-size:16px;cursor:pointer}.slot .mv:disabled{opacity:.3}.slot .seg{box-shadow:none;padding:3px}.slot .seg button{min-height:36px;font-size:14px}
 .tabs button{font-size:14px;padding:0 4px}
 .tabs .vip{font-size:11px;font-weight:800;letter-spacing:.04em}
 .sc{padding:12px 14px 10px;margin-bottom:12px}
@@ -296,6 +298,10 @@ details.more[open] summary{border-bottom:1px solid var(--line)}
   <section class="pane" data-pane="look">
    <div class="sec">Стиль</div>
    <div class="seg" id="style"><button data-v="classic">Классика</button><button data-v="elegant">Ресторан</button><button data-v="frame">Рамка</button></div>
+   <div class="sec">На листе A4</div>
+   <div class="seg" id="copies"><button data-v="1">1 меню</button><button data-v="2">2 × A5</button><button data-v="4">4 × A6</button></div>
+   <div class="card" id="slots" hidden></div>
+   <p class="note">Для каждого места на листе выберите, какое меню там будет. Распечатайте и разрежьте по пунктиру.</p>
    <div class="sec">Цвет</div>
    <div class="seg" id="theme"><button data-v="classic">Классика</button><button data-v="bw">Ч/Б печать</button></div>
    <div class="sec">Выравнивание текста</div>
@@ -327,6 +333,8 @@ details.more[open] summary{border-bottom:1px solid var(--line)}
  <div class="acts">
   <button class="btn main" id="bPdf">Скачать PDF</button>
   <button class="btn blue" id="bDocx">Скачать Word</button>
+  <p class="note center wide" id="docxNote" hidden style="margin:0">Word — только для «1 меню» на листе.</p>
+  <button class="btn wide" id="bAll"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h9l4 4v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M3 7v12a2 2 0 0 0 2 2h11"/></svg> Скачать всё одним PDF</button>
   <button class="btn wide" id="bImg"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg> Отправить картинкой</button>
   <button class="btn wide" id="bPrint"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg> Печать</button>
   <button class="btn wide" data-close>Закрыть</button>

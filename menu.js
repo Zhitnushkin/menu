@@ -190,10 +190,8 @@
   const FAM = 'MN Montserrat';
   const cssFont = (st, px) => (st === 'b' ? '700 ' : st === 'i' ? 'italic 400 ' : '400 ') + px + 'px "' + FAM + '"';
   function baseOf(it) { const m = Math.max.apply(null, it.runs.map(r => r.pt)) * PT; return it.y + (it.h - (ASC + DSC) * m) / 2 + ASC * m; }
-  function drawCanvas(cv, model, logoImgs, s) {
-    cv.width = Math.round(model.pw * s); cv.height = Math.round(model.ph * s);
-    const c = cv.getContext('2d');
-    c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+  function paint(c, model, logoImgs, s) {
+    c.fillStyle = '#fff'; c.fillRect(0, 0, model.pw * s, model.ph * s);
     drawDeco(c, model, s);
     c.textBaseline = 'alphabetic';
     for (const it of model.items) {
@@ -206,32 +204,66 @@
       }
     }
   }
+  function drawCanvas(cv, model, logoImgs, s) {
+    cv.width = Math.round(model.pw * s); cv.height = Math.round(model.ph * s);
+    paint(cv.getContext('2d'), model, logoImgs, s);
+  }
+
+  /* ---------- лист с несколькими меню (2 × A5, 4 × A6) ---------- */
+  // sheet: {L, pw, ph, parts:[{m, img, logos, x, y, k}], cuts:[{x1,y1,x2,y2}]}; меню A4 уменьшается в k раз
+  function makeSheet(n, models) {
+    if (n === 2) return { L: true, pw: 297, ph: 210, parts: [0, 1].map(i => Object.assign({ x: i * 148.5, y: 0, k: Math.SQRT1_2 }, models[i % models.length])), cuts: [{ x1: 148.5, y1: 0, x2: 148.5, y2: 210 }] };
+    if (n === 4) return { L: false, pw: 210, ph: 297, parts: [0, 1, 2, 3].map(i => Object.assign({ x: (i % 2) * 105, y: Math.floor(i / 2) * 148.5, k: 0.5 }, models[i % models.length])), cuts: [{ x1: 105, y1: 0, x2: 105, y2: 297 }, { x1: 0, y1: 148.5, x2: 210, y2: 148.5 }] };
+    return { L: false, pw: 210, ph: 297, parts: [Object.assign({ x: 0, y: 0, k: 1 }, models[0])], cuts: [] };
+  }
+  function drawSheet(cv, sh, s) {
+    cv.width = Math.round(sh.pw * s); cv.height = Math.round(sh.ph * s);
+    const c = cv.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+    for (const p of sh.parts) { c.save(); c.translate(p.x * s, p.y * s); paint(c, p.m, p.img || [], s * p.k); c.restore(); }
+    c.save(); c.setLineDash([3 * s, 2 * s]); c.strokeStyle = '#9A9A9A'; c.lineWidth = Math.max(1, 0.3 * s);
+    for (const l of sh.cuts) { c.beginPath(); c.moveTo(l.x1 * s, l.y1 * s); c.lineTo(l.x2 * s, l.y2 * s); c.stroke(); }
+    c.restore();
+  }
 
   /* ---------- PDF ---------- */
-  // fonts: {regular, bold, italic} в base64; logos: [{dataUrl, fmt}]
-  function buildPdf(model, fonts, logos, title) {
+  const fs = st => st === 'b' ? 'bold' : st === 'i' ? 'italic' : 'normal';
+  function pdfModel(doc, model, logos, ox, oy, k) {
+    const X = v => ox + v * k, Y = v => oy + v * k;
+    for (const d of model.deco) {
+      if (d.stroke) { doc.setDrawColor(d.stroke); doc.setLineWidth(d.lw * k); if (d.r) doc.roundedRect(X(d.x), Y(d.y), d.w * k, d.h * k, d.r * k, d.r * k, 'S'); else doc.rect(X(d.x), Y(d.y), d.w * k, d.h * k, 'S'); continue; }
+      doc.setFillColor(d.fill); if (d.r) { const r = Math.min(d.r, d.h / 2) * k; doc.roundedRect(X(d.x), Y(d.y), d.w * k, d.h * k, r, r, 'F'); } else doc.rect(X(d.x), Y(d.y), d.w * k, d.h * k, 'F');
+    }
+    for (const it of model.items) {
+      if (it.type === 'logo' && logos[it.i]) doc.addImage(logos[it.i].dataUrl, logos[it.i].fmt, X(it.x), Y(it.y), it.w * k, it.h * k, logos[it.i].alias || ('logo' + it.i), 'SLOW');
+      if (it.type === 'line') {
+        const ws = it.runs.map(r => { doc.setFont('Montserrat', fs(r.st)); doc.setFontSize(r.pt * k); return doc.getTextWidth(r.t); });
+        let x = it.align === 'center' ? X(it.x) - ws.reduce((a, b) => a + b, 0) / 2 : X(it.x);
+        const b = Y(baseOf(it));
+        it.runs.forEach((r, i) => { doc.setFont('Montserrat', fs(r.st)); doc.setFontSize(r.pt * k); doc.setTextColor(r.color); doc.text(r.t, x, b); x += ws[i]; });
+      }
+    }
+  }
+  // fonts: {regular, bold, italic} в base64; sheets: см. makeSheet (части с logos: [{dataUrl, fmt, alias}])
+  function buildPdfSheets(sheets, fonts, title) {
     const { jsPDF } = g.jspdf;
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    const doc = new jsPDF({ orientation: sheets[0].L ? 'landscape' : 'portrait', unit: 'mm', format: 'a4', compress: true });
     doc.addFileToVFS('Montserrat-Regular.ttf', fonts.regular); doc.addFont('Montserrat-Regular.ttf', 'Montserrat', 'normal');
     doc.addFileToVFS('Montserrat-Bold.ttf', fonts.bold); doc.addFont('Montserrat-Bold.ttf', 'Montserrat', 'bold');
     doc.addFileToVFS('Montserrat-Italic.ttf', fonts.italic); doc.addFont('Montserrat-Italic.ttf', 'Montserrat', 'italic');
     doc.setProperties({ title: title || 'Меню', creator: 'Меню' });
-    for (const d of model.deco) {
-      if (d.stroke) { doc.setDrawColor(d.stroke); doc.setLineWidth(d.lw); if (d.r) doc.roundedRect(d.x, d.y, d.w, d.h, d.r, d.r, 'S'); else doc.rect(d.x, d.y, d.w, d.h, 'S'); continue; }
-      doc.setFillColor(d.fill); if (d.r) doc.roundedRect(d.x, d.y, d.w, d.h, Math.min(d.r, d.h / 2), Math.min(d.r, d.h / 2), 'F'); else doc.rect(d.x, d.y, d.w, d.h, 'F');
-    }
-    const fs = st => st === 'b' ? 'bold' : st === 'i' ? 'italic' : 'normal';
-    for (const it of model.items) {
-      if (it.type === 'logo' && logos[it.i]) doc.addImage(logos[it.i].dataUrl, logos[it.i].fmt, it.x, it.y, it.w, it.h, 'logo' + it.i, 'SLOW');
-      if (it.type === 'line') {
-        const ws = it.runs.map(r => { doc.setFont('Montserrat', fs(r.st)); doc.setFontSize(r.pt); return doc.getTextWidth(r.t); });
-        let x = it.align === 'center' ? it.x - ws.reduce((a, b) => a + b, 0) / 2 : it.x;
-        const b = baseOf(it);
-        it.runs.forEach((r, i) => { doc.setFont('Montserrat', fs(r.st)); doc.setFontSize(r.pt); doc.setTextColor(r.color); doc.text(r.t, x, b); x += ws[i]; });
+    sheets.forEach((sh, i) => {
+      if (i) doc.addPage('a4', sh.L ? 'landscape' : 'portrait');
+      for (const p of sh.parts) pdfModel(doc, p.m, p.logos || [], p.x, p.y, p.k);
+      if (sh.cuts.length) {
+        doc.setDrawColor('#9A9A9A'); doc.setLineWidth(0.3); doc.setLineDashPattern([3, 2], 0);
+        for (const l of sh.cuts) doc.line(l.x1, l.y1, l.x2, l.y2);
+        doc.setLineDashPattern([], 0);
       }
-    }
+    });
     return doc.output('blob');
   }
+  function buildPdf(model, fonts, logos, title) { return buildPdfSheets([makeSheet(1, [{ m: model, logos }])], fonts, title); }
 
   /* ---------- Word (.docx) ---------- */
   const xe = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -382,5 +414,5 @@
     return items.map((t, i) => t.replace(/[\s;,.]+$/, '') + (last && i === items.length - 1 ? '.' : ';'));
   }
 
-  g.MN = { LAYOUTS, layout, drawCanvas, buildPdf, buildDocx, parseMenu, punct, SECTIONS, PAL, STYLES, FAM, PT, cssFont };
+  g.MN = { LAYOUTS, layout, drawCanvas, drawSheet, makeSheet, buildPdfSheets, buildPdf, buildDocx, parseMenu, punct, SECTIONS, PAL, STYLES, FAM, PT, cssFont };
 })(window);
