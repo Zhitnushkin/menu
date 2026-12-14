@@ -34,7 +34,7 @@ const DEF = {
     'Блины со слабосоленым лососем, авокадо и сливочным сыром\nДраники со слабосоленым лососем, овощами и сметаной\nДомашние сырники из печи с ягодами и сметаной\nБлины с бананом и шоколадным соусом\nГлазунья/скрембл с моцареллой, сосисками, овощами и поджаренным тостом\nГорячий сэндвич с курицей, свежим томатом, сыром и хрустящим салатом' }
 };
 let st = load(K.state, null) || {};
-st = Object.assign({ tab: 'lunch', kind: 'lunch', date: today(), align: 'left', logoPos: 'right', scale: 1, theme: 'classic', punct: true, logos: [], logoScale: {} }, st);
+st = Object.assign({ tab: 'lunch', kind: 'lunch', date: today(), align: 'left', logoPos: 'right', scale: 1, theme: 'classic', style: 'classic', punct: true, logos: [], logoScale: {} }, st);
 st.m = st.m || {};
 for (const k of ['lunch', 'vip', 'breakfast']) st.m[k] = Object.assign(JSON.parse(JSON.stringify(DEF[k])), st.m[k] || {});
 if (!Array.isArray(st.logos)) st.logos = [];
@@ -394,7 +394,7 @@ async function model(kind) {
   const logo = ls.filter((l, i) => imgs0[i]);
   let img = imgs0.filter(Boolean);
   if (st.theme === 'bw') img = await Promise.all(img.map((im, i) => grayImg(logo[i].id, im)));
-  const m = MN.layout(docOf(kind), img.map((im, i) => ({ w: im.naturalWidth, h: im.naturalHeight, s: st.logoScale[logo[i].id] || 1 })), measure, { align: st.align, logoPos: st.logoPos, scale: st.scale, theme: st.theme });
+  const m = MN.layout(docOf(kind), img.map((im, i) => ({ w: im.naturalWidth, h: im.naturalHeight, s: st.logoScale[logo[i].id] || 1 })), measure, { align: st.align, logoPos: st.logoPos, scale: st.scale, theme: st.theme, style: st.style });
   return { m, img, logo };
 }
 let rt = null;
@@ -455,7 +455,7 @@ async function makePdf() { const [{ m, img }, f] = await Promise.all([model(), g
 async function makeDocx() { const [{ m, img }, f] = await Promise.all([model(), getFonts()]); const la = await Promise.all(img.map(logoAsset)); return MN.buildDocx(m, f, la, baseName()); }
 async function makeImg() { const { m, img } = await model(); const cv = document.createElement('canvas'); MN.drawCanvas(cv, m, img, 7); return new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); }
 let ready = {}, preparing = {};
-const keyOf = kind => JSON.stringify([st.kind, docOf(st.kind), st.align, st.logoPos, st.scale, st.theme, st.logos, st.logoScale, kind]);
+const keyOf = kind => JSON.stringify([st.kind, docOf(st.kind), st.align, st.logoPos, st.scale, st.theme, st.style, st.logos, st.logoScale, kind]);
 function prepare(kind) {
   const key = keyOf(kind);
   if (ready[kind] && ready[kind].key === key) return Promise.resolve(ready[kind].blob);

@@ -51,13 +51,27 @@
     return out;
   }
 
-  // opt: {align:'left'|'center', logoPos:'left'|'center'|'right', scale, theme}
+  // стили раскладки (цвета задаёт тема: Классика или Ч/Б)
+  const LAYOUTS = {
+    classic: { name: 'Классика' },
+    elegant: { name: 'Ресторан', center: true },
+    frame:   { name: 'Рамка', frame: true, centerTitle: true },
+    band:    { name: 'Плашка', band: true },
+    cards:   { name: 'Карточки', cards: true, centerTitle: true },
+    columns: { name: 'Две колонки', cols: 2, centerTitle: true }
+  };
+  // opt: {align:'left'|'center', logoPos:'left'|'center'|'right', scale, theme, style}
   // logos: [{w,h,s}]; measure(text, st:'r'|'b'|'i', pt) -> мм
   function layout(doc, logos, measure, opt) {
     opt = opt || {};
     const P = Object.assign({}, PAL[opt.theme] || PAL.classic);
-    const { pw, ph, mx, mt, mb } = PAGE, cw = pw - 2 * mx, ch = ph - mt - mb;
-    const center = opt.align === 'center';
+    const S = LAYOUTS[opt.style] || LAYOUTS.classic;
+    const bw = opt.theme === 'bw';
+    P.card = bw ? '#FFFFFF' : '#F6F0E6'; P.band = bw ? '#000000' : P.rule;
+    const { pw, ph } = PAGE;
+    const mx = S.frame ? 24 : PAGE.mx, mt = S.frame ? 22 : PAGE.mt, mb = S.frame ? 22 : PAGE.mb;
+    const cw = pw - 2 * mx, ch = ph - mt - mb;
+    const center = !!S.center || opt.align === 'center';
     logos = (logos || []).filter(l => l && l.w && l.h).slice(0, 3);
 
     // логотипы: в ряд, одной высоты; у шаблона логотип справа сверху
@@ -71,40 +85,105 @@
       logoW = tot; logoH = Math.max.apply(null, lw.map(d => d.h));
     }
     const logoAfter = logoH ? 6 : 0;
+    const L = (x, y, h, align, t, pt, st, color) => ({ type: 'line', x, y, h, align, runs: [{ t, pt, st, color }] });
 
     function flow(F) {
-      const B = blocks(doc, F, P, center);
+      const T = F * 1.7, Lb = Math.max(6, F * 0.92), Ft = F * 0.95;
       const items = [], deco = [];
-      let y = mt + logoH + logoAfter;
-      const ind = F * 2.1 * PT;
-      for (const b of B) {
-        y += b.before * PT;
-        if (b.type === 'rule') { deco.push({ x: mx, y, w: cw, h: b.th, fill: b.color }); y += b.th + b.after * PT; continue; }
-        const isItem = b.type === 'item' && !center;
-        const width = cw - (isItem ? ind : 0) - (center ? cw * 0.06 : 0);
-        const lines = wrap(b.text, b.st, b.pt, width, measure);
-        const h = b.pt * b.lh * PT;
-        lines.forEach((t, k) => {
-          if (isItem && k === 0) items.push({ type: 'line', x: mx, y, h, align: 'left', runs: [{ t: '•', pt: b.pt * 1.45, st: 'r', color: b.color }] });
-          items.push({ type: 'line', x: b.center ? pw / 2 : mx + (isItem ? ind : 0), align: b.center ? 'center' : 'left', y, h, runs: [{ t, pt: b.pt, st: b.st, color: b.color }] });
-          y += h;
-        });
+      if (S.frame) {
+        deco.push({ x: 9, y: 9, w: pw - 18, h: ph - 18, stroke: P.accent, lw: 0.9 });
+        deco.push({ x: 12, y: 12, w: pw - 24, h: ph - 24, stroke: P.accent, lw: 0.3 });
       }
-      return { items, deco, B, H: y - mt, ind };
+      let y = mt + logoH + logoAfter;
+      const tc = center || S.centerTitle, th = T * 1.25 * PT;
+      // шапка
+      if (S.band) {
+        const pad = T * 0.5 * PT, h = th + 2 * pad;
+        deco.push({ x: mx, y, w: cw, h, fill: P.band, r: 2 });
+        items.push(L(tc ? pw / 2 : mx + 7, y + pad, th, tc ? 'center' : 'left', doc.title || ' ', T, 'b', '#FFFFFF'));
+        y += h + F * 1.7 * PT;
+      } else {
+        const short = S.center || S.frame;
+        if (doc.topRule && !S.frame) { const w = short ? 26 : cw; deco.push({ x: short ? (pw - w) / 2 : mx, y, w, h: 0.5, fill: P.rule }); y += 0.5 + T * 0.5 * PT; }
+        items.push(L(tc ? pw / 2 : mx, y, th, tc ? 'center' : 'left', doc.title || ' ', T, 'b', P.ink)); y += th + T * 0.3 * PT;
+        const w = short ? 60 : cw;
+        deco.push({ x: short || (tc && S.cols) ? (pw - w) / 2 : mx, y, w, h: 0.35, fill: P.accent });
+        if (S.center) deco.push({ x: (pw - w) / 2, y: y + 1.1, w, h: 0.2, fill: P.accent });
+        y += 0.35 + F * 1.5 * PT;
+      }
+      // разделы
+      const pad = S.cards ? 4.5 : 0, cg = 10;
+      const colW = S.cols ? (cw - cg) / 2 : cw;
+      const ind = F * 2.1 * PT, bulletCol = S.band || S.cards ? P.accent : null;
+      const secs = doc.sections.filter(s => s.items.length).map((s, si) => {
+        const w = colW - 2 * pad, its = []; let yy = 0;
+        if (s.label) {
+          const txt = S.center ? '—  ' + s.label.replace(/:\s*$/, '').toUpperCase() + '  —' : s.label;
+          const h = Lb * 1.3 * PT; its.push(L(center ? w / 2 : 0, yy, h, center ? 'center' : 'left', txt, Lb, 'b', P.accent)); yy += h;
+          if (S.band) { const lw0 = Math.min(w, measure(txt, 'b', Lb)); its.push({ type: 'rule', x: center ? (w - lw0) / 2 : 0, y: yy + 0.3, w: lw0, h: 0.3, fill: P.accent }); yy += 0.9; }
+        }
+        const st = doc.italicItems ? 'i' : 'r', h = F * 1.32 * PT;
+        s.items.forEach((t, j) => {
+          if (j || s.label) yy += F * 0.42 * PT;
+          const lines = wrap(t, st, F, w - (center ? w * 0.04 : ind), measure);
+          lines.forEach((tx, k) => {
+            if (!center && k === 0) its.push(L(0, yy, h, 'left', '•', F * 1.45, 'r', bulletCol || P.ink));
+            its.push(L(center ? w / 2 : ind, yy, h, center ? 'center' : 'left', tx, F, st, P.ink));
+            yy += h;
+          });
+        });
+        return { its, h: yy + 2 * pad };
+      });
+      const gap = (S.cards ? F * 0.9 : F * 1.35) * PT;
+      let cols = [secs];
+      if (S.cols && secs.length > 1) {
+        let best = 1, bestH = Infinity;
+        for (let k = 1; k < secs.length; k++) {
+          const a = secs.slice(0, k).reduce((s, b) => s + b.h, 0) + gap * (k - 1), b = secs.slice(k).reduce((s, x) => s + x.h, 0) + gap * (secs.length - k - 1);
+          if (Math.max(a, b) < bestH) { bestH = Math.max(a, b); best = k; }
+        }
+        cols = [secs.slice(0, best), secs.slice(best)];
+      }
+      let maxY = y;
+      cols.forEach((col, ci) => {
+        let yy = y; const x0 = mx + ci * (colW + cg);
+        col.forEach((b, bi) => {
+          if (bi) yy += gap;
+          if (S.cards) deco.push(bw ? { x: x0, y: yy, w: colW, h: b.h, r: 3, stroke: '#000000', lw: 0.35 } : { x: x0, y: yy, w: colW, h: b.h, r: 3, fill: P.card });
+          b.its.forEach(it => { if (it.type === 'rule') deco.push({ x: x0 + pad + it.x, y: yy + pad + it.y, w: it.w, h: it.h, fill: it.fill }); else items.push(Object.assign({}, it, { x: x0 + pad + it.x, y: yy + pad + it.y })); });
+          yy += b.h;
+        });
+        maxY = Math.max(maxY, yy);
+      });
+      if (cols.length > 1) deco.push({ x: mx + colW + cg / 2 - 0.15, y: y + 1, w: 0.3, h: maxY - y - 2, fill: P.accent });
+      y = maxY;
+      if (doc.footer) { y += F * 2.2 * PT; const h = Ft * 1.3 * PT; items.push(L(pw / 2, y, h, 'center', doc.footer, Ft, 'i', P.foot)); y += h; }
+      return { items, deco, H: y - mt, ind, B: blocks(doc, F, P, center) };
     }
-    // самый крупный шрифт, при котором всё влезает на лист (с небольшим запасом под Word)
     let lo = FMIN, hi = FMAX, fit = FMIN;
     if (flow(FMAX).H <= ch - 3) fit = FMAX;
-    else {
-      for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (flow(m).H <= ch - 3) { fit = m; lo = m; } else hi = m; }
-    }
+    else for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (flow(m).H <= ch - 3) { fit = m; lo = m; } else hi = m; }
     fit = Math.floor(fit * 4) / 4;
     const F = Math.max(FMIN, Math.round(fit * (opt.scale || 1) * 4) / 4);
     const r = flow(F);
     const pos = opt.logoPos || 'right';
     let x = pos === 'left' ? mx : pos === 'center' ? (pw - logoW) / 2 : mx + cw - logoW;
     lw.forEach((d, i) => { r.items.unshift({ type: 'logo', i, x, y: mt + (logoH - d.h) / 2, w: d.w, h: d.h }); x += d.w + LGAP; });
-    return { pw, ph, mx, mt, mb, cw, F, fitF: fit, overflow: r.H > ch + 0.5, items: r.items, deco: r.deco, blocks: r.B, ind: r.ind, logoW, logoH, logoAfter, LGAP, logoPos: pos, pal: P, center };
+    return { pw, ph, mx, mt, mb, cw, F, fitF: fit, overflow: r.H > ch + 0.5, items: r.items, deco: r.deco, blocks: r.B, ind: r.ind, logoW, logoH, logoAfter, LGAP, logoPos: pos, pal: P, center, style: opt.style || 'classic' };
+  }
+
+  function rr(c, d, s) {
+    const r = Math.min(d.r || 0, d.w / 2, d.h / 2) * s, x = d.x * s, y = d.y * s, w = d.w * s, h = d.h * s;
+    c.beginPath();
+    if (!r) c.rect(x, y, w, h);
+    else { c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  }
+  function drawDeco(c, model, s) {
+    for (const d of model.deco) {
+      if (d.stroke) { rr(c, d, s); c.strokeStyle = d.stroke; c.lineWidth = Math.max(1, d.lw * s); c.stroke(); continue; }
+      if (d.r) { rr(c, d, s); c.fillStyle = d.fill; c.fill(); }
+      else { c.fillStyle = d.fill; c.fillRect(d.x * s, d.y * s, d.w * s, Math.max(1, d.h * s)); }
+    }
   }
 
   /* ---------- canvas ---------- */
@@ -115,7 +194,7 @@
     cv.width = Math.round(model.pw * s); cv.height = Math.round(model.ph * s);
     const c = cv.getContext('2d');
     c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
-    for (const d of model.deco) { c.fillStyle = d.fill; c.fillRect(d.x * s, d.y * s, d.w * s, Math.max(1, d.h * s)); }
+    drawDeco(c, model, s);
     c.textBaseline = 'alphabetic';
     for (const it of model.items) {
       if (it.type === 'logo' && logoImgs[it.i]) { c.imageSmoothingQuality = 'high'; c.drawImage(logoImgs[it.i], it.x * s, it.y * s, it.w * s, it.h * s); }
@@ -137,7 +216,10 @@
     doc.addFileToVFS('Montserrat-Bold.ttf', fonts.bold); doc.addFont('Montserrat-Bold.ttf', 'Montserrat', 'bold');
     doc.addFileToVFS('Montserrat-Italic.ttf', fonts.italic); doc.addFont('Montserrat-Italic.ttf', 'Montserrat', 'italic');
     doc.setProperties({ title: title || 'Меню', creator: 'Меню' });
-    for (const d of model.deco) { doc.setFillColor(d.fill); doc.rect(d.x, d.y, d.w, d.h, 'F'); }
+    for (const d of model.deco) {
+      if (d.stroke) { doc.setDrawColor(d.stroke); doc.setLineWidth(d.lw); if (d.r) doc.roundedRect(d.x, d.y, d.w, d.h, d.r, d.r, 'S'); else doc.rect(d.x, d.y, d.w, d.h, 'S'); continue; }
+      doc.setFillColor(d.fill); if (d.r) doc.roundedRect(d.x, d.y, d.w, d.h, Math.min(d.r, d.h / 2), Math.min(d.r, d.h / 2), 'F'); else doc.rect(d.x, d.y, d.w, d.h, 'F');
+    }
     const fs = st => st === 'b' ? 'bold' : st === 'i' ? 'italic' : 'normal';
     for (const it of model.items) {
       if (it.type === 'logo' && logos[it.i]) doc.addImage(logos[it.i].dataUrl, logos[it.i].fmt, it.x, it.y, it.w, it.h, 'logo' + it.i, 'SLOW');
@@ -282,5 +364,5 @@
     return items.map((t, i) => t.replace(/[\s;,.]+$/, '') + (last && i === items.length - 1 ? '.' : ';'));
   }
 
-  g.MN = { layout, drawCanvas, buildPdf, buildDocx, parseMenu, punct, SECTIONS, PAL, STYLES, FAM, PT, cssFont };
+  g.MN = { LAYOUTS, layout, drawCanvas, buildPdf, buildDocx, parseMenu, punct, SECTIONS, PAL, STYLES, FAM, PT, cssFont };
 })(window);
