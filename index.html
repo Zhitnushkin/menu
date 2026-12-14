@@ -294,10 +294,13 @@ details.more[open] summary{border-bottom:1px solid var(--line)}
   </section>
 
   <section class="pane" data-pane="look">
-   <div class="sec">Тема</div>
+   <div class="sec">Стиль</div>
+   <div class="seg" id="style"><button data-v="classic">Классика</button><button data-v="elegant">Ресторан</button><button data-v="frame">Рамка</button></div>
+   <div class="sec">Цвет</div>
    <div class="seg" id="theme"><button data-v="classic">Классика</button><button data-v="bw">Ч/Б печать</button></div>
    <div class="sec">Выравнивание текста</div>
    <div class="seg" id="align"><button data-v="left">Слева, с точками</button><button data-v="center">По центру</button></div>
+   <p class="note" id="alignNote" hidden>В стиле «Ресторан» текст всегда по центру.</p>
    <div class="sec">Размер текста</div>
    <div class="card sizer"><span class="snm" id="sizeTxt"></span><button class="ib g" id="sMinus" aria-label="Мельче">−</button><button class="spc" id="sAuto" aria-label="Авто"></button><button class="ib g" id="sPlus" aria-label="Крупнее">+</button></div>
    <p class="note">«Авто» — самый крупный шрифт, при котором меню помещается на один лист.</p>

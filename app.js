@@ -38,6 +38,7 @@ st = Object.assign({ tab: 'lunch', kind: 'lunch', date: today(), align: 'left', 
 st.m = st.m || {};
 for (const k of ['lunch', 'vip', 'breakfast']) st.m[k] = Object.assign(JSON.parse(JSON.stringify(DEF[k])), st.m[k] || {});
 if (!Array.isArray(st.logos)) st.logos = [];
+if (!MN.LAYOUTS[st.style]) st.style = 'classic';
 if (!st.logoScale || typeof st.logoScale !== 'object') st.logoScale = {};
 const MAXL = 3;
 let hidden = load(K.hidden, []);
@@ -357,7 +358,8 @@ function seg(id, key, after) {
   bs.forEach(b => b.onclick = () => { st[key] = b.dataset.v; persist(); show(); if (after) after(); refresh(); });
   show();
 }
-seg('theme', 'theme'); seg('align', 'align'); seg('logoPos', 'logoPos');
+function alignState() { const el = st.style === 'elegant'; $('#align').style.opacity = el ? .4 : 1; $('#align').style.pointerEvents = el ? 'none' : ''; $('#alignNote').hidden = !el; }
+seg('style', 'style', alignState); seg('theme', 'theme'); seg('align', 'align'); seg('logoPos', 'logoPos'); alignState();
 $('#punct').checked = !!st.punct;
 $('#punct').onchange = e => { st.punct = e.target.checked; persist(); refresh(); };
 function renderScale(m) {

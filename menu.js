@@ -15,16 +15,18 @@
 
   /* ---------- блоки листа (размеры в пт) ---------- */
   // doc: {title, sections:[{label, items:[]}], footer, italicItems, topRule}
-  function blocks(doc, F, P, center) {
+  function blocks(doc, F, P, center, S) {
+    S = S || {};
     const T = F * 1.7, Lb = Math.max(6, F * 0.92), Ft = F * 0.95;
+    const short = S.center || S.frame, tc = center || S.centerTitle;
     const B = [];
-    if (doc.topRule) B.push({ type: 'rule', color: P.rule, th: 0.5, before: 0, after: T * 0.5 });
-    B.push({ type: 'text', role: 'title', text: doc.title || ' ', pt: T, st: 'b', color: P.ink, lh: 1.25, before: 0, center });
-    B.push({ type: 'rule', color: P.accent, th: 0.35, before: T * 0.3, after: F * 1.5 });
+    if (doc.topRule && !S.frame) B.push({ type: 'rule', color: P.rule, th: 0.5, w: short ? 26 : 0, before: 0, after: T * 0.5 });
+    B.push({ type: 'text', role: 'title', text: doc.title || ' ', pt: T, st: 'b', color: P.ink, lh: 1.25, before: 0, center: tc });
+    B.push({ type: 'rule', color: P.accent, th: 0.35, w: short ? 60 : 0, double: !!S.center, before: T * 0.3, after: F * 1.5 });
     let first = true;
     doc.sections.forEach(s => {
       if (!s.items.length) return;
-      if (s.label) B.push({ type: 'text', role: 'label', text: s.label, pt: Lb, st: 'b', color: P.accent, lh: 1.3, before: first ? 0 : F * 1.35, center });
+      if (s.label) B.push({ type: 'text', role: 'label', text: S.center ? '—  ' + s.label.replace(/:\s*$/, '').toUpperCase() + '  —' : s.label, pt: Lb, st: 'b', color: P.accent, lh: 1.3, before: first ? 0 : F * 1.35, center });
       s.items.forEach((t, j) => B.push({ type: 'item', text: t, pt: F, st: doc.italicItems ? 'i' : 'r', color: P.ink, lh: 1.32, before: j || s.label ? F * 0.42 : (first ? 0 : F * 1.35), center }));
       first = false;
     });
@@ -56,9 +58,7 @@
     classic: { name: 'Классика' },
     elegant: { name: 'Ресторан', center: true },
     frame:   { name: 'Рамка', frame: true, centerTitle: true },
-    band:    { name: 'Плашка', band: true },
-    cards:   { name: 'Карточки', cards: true, centerTitle: true },
-    columns: { name: 'Две колонки', cols: 2, centerTitle: true }
+    // запасные варианты, которые пользователь не выбрал (14.12.2026): band «Плашка», cards «Карточки», cols «Две колонки»
   };
   // opt: {align:'left'|'center', logoPos:'left'|'center'|'right', scale, theme, style}
   // logos: [{w,h,s}]; measure(text, st:'r'|'b'|'i', pt) -> мм
@@ -158,7 +158,7 @@
       if (cols.length > 1) deco.push({ x: mx + colW + cg / 2 - 0.15, y: y + 1, w: 0.3, h: maxY - y - 2, fill: P.accent });
       y = maxY;
       if (doc.footer) { y += F * 2.2 * PT; const h = Ft * 1.3 * PT; items.push(L(pw / 2, y, h, 'center', doc.footer, Ft, 'i', P.foot)); y += h; }
-      return { items, deco, H: y - mt, ind, B: blocks(doc, F, P, center) };
+      return { items, deco, H: y - mt, ind, B: blocks(doc, F, P, center, S) };
     }
     let lo = FMIN, hi = FMAX, fit = FMIN;
     if (flow(FMAX).H <= ch - 3) fit = FMAX;
@@ -260,6 +260,15 @@
       '<pic:nvPicPr><pic:cNvPr id="' + id + '" name="' + xe(name) + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
       '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + emu(wMm) + '" cy="' + emu(hMm) + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
   }
+  function anchorBg(rid, wMm, hMm) {
+    const id = picId++;
+    return '<w:r><w:rPr><w:noProof/><w:sz w:val="2"/></w:rPr><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>' +
+      '<wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>' +
+      '<wp:extent cx="' + emu(wMm) + '" cy="' + emu(hMm) + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + id + '" name="Рамка"/><wp:cNvGraphicFramePr/>' +
+      '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+      '<pic:nvPicPr><pic:cNvPr id="' + id + '" name="Рамка"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + emu(wMm) + '" cy="' + emu(hMm) + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
+  }
   const JC = { left: 'left', center: 'center', right: 'right' };
   // fontsBytes: {regular, bold, italic: Uint8Array}; logos: [{bytes, ext}]
   async function buildDocx(model, fontsBytes, logos, title) {
@@ -269,6 +278,15 @@
     let rn = 10;
     const addImg = (bytes, ext) => { const rid = 'rId' + (rn++); const fn = 'image' + (media.length + 1) + '.' + ext; media.push({ fn, bytes }); rels.push('<Relationship Id="' + rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + fn + '"/>'); return rid; };
     let body = '';
+    const strokes = model.deco.filter(d => d.stroke);
+    if (strokes.length) {
+      // рамка листа — одной картинкой за текстом, точно как в превью
+      const cv = document.createElement('canvas'), sc = 8;
+      cv.width = Math.round(model.pw * sc); cv.height = Math.round(model.ph * sc);
+      drawDeco(cv.getContext('2d'), { deco: strokes }, sc);
+      const png = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/png'))).arrayBuffer());
+      body += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="12" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>' + anchorBg(addImg(png, 'png'), model.pw, model.ph) + '</w:p>';
+    }
     const lg = model.items.filter(x => x.type === 'logo').sort((a, b) => a.i - b.i);
     const jc = JC[model.logoPos] || 'right';
     if (lg.length === 1) {
@@ -289,7 +307,7 @@
       const before = tp(b.before + carry); carry = 0;
       if (b.type === 'rule') {
         const sz = Math.max(2, Math.min(96, Math.round(b.th / PT * 8)));
-        body += '<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="' + sz + '" w:space="0" w:color="' + b.color.slice(1) + '"/></w:pBdr><w:spacing w:before="' + before + '" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
+        body += '<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="' + (b.double ? 'double' : 'single') + '" w:sz="' + (b.double ? 4 : sz) + '" w:space="0" w:color="' + b.color.slice(1) + '"/></w:pBdr><w:spacing w:before="' + before + '" w:after="0" w:line="20" w:lineRule="exact"/>' + (b.w ? '<w:ind w:left="' + tw((model.cw - b.w) / 2) + '" w:right="' + tw((model.cw - b.w) / 2) + '"/>' : '') + '<w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
         carry = b.after + b.th / PT;
         continue;
       }
