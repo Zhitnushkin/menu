@@ -1,4 +1,4 @@
-const PREFIX='menu-',V=PREFIX+'v4';
+const PREFIX='menu-',V=PREFIX+'v5';
 // Файлы берём мимо HTTP-кэша браузера (GitHub Pages кэширует на 10 минут), иначе в новую версию попадает старая страница.
 const FILES=['./','index.html','app.js','menu.js','lib/jszip.min.js','lib/jspdf.umd.min.js','fonts/Montserrat-Regular.ttf','fonts/Montserrat-Bold.ttf','fonts/Montserrat-Italic.ttf',
  'logos/benzhi-dark.png','logos/benzhi.png','logos/bolt.png','logos/park.png','logos/profilm.png','logos/reason-light.png','logos/reason-square.png','logos/reason-wide.png','logos/rendez-vous.png','logos/restudio.png','logos/zolotoe-yabloko.png',
